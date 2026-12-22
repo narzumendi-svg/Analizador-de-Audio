@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Analizador de audio</title>
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<header>
+  <h1>Analizador de audio</h1>
+  <fieldset id="vistas" class="pestanas">
+    <legend class="oculto">Vista</legend>
+    <label><input type="radio" name="vista" value="f" checked><span>Frecuencia</span></label>
+    <label><input type="radio" name="vista" value="b"><span>Bode</span></label>
+    <label><input type="radio" name="vista" value="t"><span>Nivel en el tiempo</span></label>
+    <label><input type="radio" name="vista" value="e"><span>Espectrograma</span></label>
+  </fieldset>
+  <button id="abrir" class="principal">Abrir audios</button>
+  <button id="png" disabled>Guardar imagen</button>
+  <button id="csv" disabled>Exportar CSV</button>
+  <input id="archivos" type="file" multiple hidden
+    accept="audio/*,.wav,.mp3,.mpeg,.mpga,.flac,.ogg,.oga,.opus,.m4a,.aac,.mp4,.webm">
+</header>
+
+<section class="controles" aria-label="Opciones del gráfico">
+  <label data-vistas="e">Audio <select id="elegido"></select></label>
+  <label data-vistas="f">Medición
+    <select id="medicion"><option value="promedio">Promedio de todo el audio</option>
+      <option value="maximo">Máximo alcanzado</option>
+      <option value="instante">Instante del reproductor</option></select></label>
+  <label data-vistas="f">Comparar contra
+    <select id="referencia"><option value="">Nada (espectro del audio)</option></select></label>
+  <label data-vistas="b">Original
+    <select id="refBode"><option value="">Elige el audio original</option>
+      <option value="impulso">Ninguno: es una respuesta al impulso</option></select></label>
+  <label data-vistas="b">Nivel
+    <select id="nivelBode"><option value="relativo">Relativo (0 dB = nivel medio)</option>
+      <option value="ganancia">Ganancia real (grabación / original)</option>
+      <option value="spl">Presión sonora (dB SPL)</option></select></label>
+  <label id="campoSensibilidad" data-vistas="b">Sensibilidad (dB, 1 W a 1 m)
+    <input id="sensibilidad" type="number" min="50" max="130" step="0.5" value="100"></label>
+  <label data-vistas="b">Fase
+    <select id="faseBode"><option value="envuelta">Entre −180° y +180°</option>
+      <option value="continua">Continua (sin saltos)</option></select></label>
+  <label data-vistas="b">Quitar más retardo (ms)
+    <input id="ajusteBode" type="number" step="0.01" value="0"></label>
+  <label data-vistas="b">Proporción
+    <select id="proporcion"><option value="norma">Estándar (25 dB por década)</option>
+      <option value="ventana">Llenar la ventana</option></select></label>
+  <label data-vistas="t">Promediar cada
+    <select id="promedio"><option value="0.125">125 ms (rápido)</option><option value="0.4">400 ms</option>
+      <option value="1">1 s (lento)</option><option value="3">3 s</option></select></label>
+  <label data-vistas="fe">Eje de frecuencia
+    <select id="ejeF"><option value="log">Logarítmico</option><option value="lineal">Lineal (normal)</option>
+      <option value="mel">Mel</option><option value="bark">Bark</option><option value="erb">ERB</option></select></label>
+  <label data-vistas="ft">Eje de nivel
+    <select id="ejeN"><option value="db">Decibeles (logarítmico)</option>
+      <option value="amplitud">Amplitud (lineal)</option><option value="potencia">Potencia (lineal)</option></select></label>
+  <label data-vistas="fte">Rango
+    <select id="rango"><option value="20-20000">Todo (20 Hz a 20 kHz)</option><option value="20-250">Graves (20 a 250 Hz)</option>
+      <option value="250-4000">Medios (250 Hz a 4 kHz)</option><option value="4000-20000">Agudos (4 a 20 kHz)</option></select></label>
+  <label data-vistas="fb">Suavizado
+    <select id="fraccion">
+      <option value="1">1 octava</option><option value="3">1/3 de octava</option>
+      <option value="6" selected>1/6 de octava</option><option value="12">1/12 de octava</option>
+      <option value="24">1/24 de octava</option><option value="48">1/48 de octava</option>
+      <option value="192">1/192 (máximo detalle)</option>
+    </select></label>
+  <label data-vistas="fteb">Canal
+    <select id="canal"><option value="ambos">Izquierdo + derecho</option>
+      <option value="izq">Izquierdo</option><option value="der">Derecho</option></select></label>
+  <label data-vistas="fte">Ponderación
+    <select id="ponderacion"><option value="Z">Ninguna</option><option value="A">A (oído, volumen bajo)</option>
+      <option value="C">C (oído, volumen alto)</option><option value="K">K (la de LUFS)</option></select></label>
+  <label data-vistas="fe">Se ve plano con
+    <select id="escala"><option value="rosa">Ruido rosa o barrido</option>
+      <option value="blanco">Ruido blanco o impulso</option></select></label>
+  <label class="casilla" data-vistas="ft"><input id="igualar" type="checkbox"> Igualar volumen</label>
+</section>
+
+<main id="zona">
+  <div class="titulo">
+    <div><h2 id="titulo"></h2><p id="subtitulo"></p></div>
+    <div class="zoom" id="zoomGrafico" title="Rueda: acercar. Ctrl + rueda: acercar en vertical. Shift + rueda o arrastrar: mover. Doble clic: ver todo.">
+      <span>Horizontal</span><button data-z="h-" aria-label="Alejar horizontal">−</button><button data-z="h+" aria-label="Acercar horizontal">+</button>
+      <span>Vertical</span><button data-z="v-" aria-label="Alejar vertical">−</button><button data-z="v+" aria-label="Acercar vertical">+</button>
+      <button data-z="todo">Ver todo</button>
+    </div>
+  </div>
+  <div id="marco">
+    <canvas id="grafico" tabindex="0" role="img" aria-label="Gráfico. Flechas: recorrer. Más y menos: zoom. Cero: ver todo."></canvas>
+    <div id="cabezal" class="cabezal" hidden></div>
+    <div id="globo" hidden></div>
+    <div id="vacio">
+      <strong>Arrastra aquí uno o varios audios</strong>
+      <span>WAV, MP3, FLAC, OGG, Opus o M4A. Hasta 8 a la vez.</span>
+    </div>
+  </div>
+  <div id="datosBode" hidden></div>
+  <section id="comparacion" aria-live="polite" hidden>
+    <div class="titulo"><h2 id="tituloComparacion"></h2>
+      <label id="umbralCampo" class="casilla" title="Compara la forma de las curvas entre 40 Hz y 16 kHz, sin contar el volumen. Cada zona vale 100 % si difiere 1 dB o menos, y 0 % si difiere 10 dB o más.">Aprobar desde
+        <input id="umbral" type="number" min="0" max="100" step="1" value="85"> %</label></div>
+    <div id="tablaComparacion"></div>
+  </section>
+</main>
+
+<p id="aviso" role="status" hidden></p>
+
+<section id="reproductor" aria-label="Reproductor" hidden>
+  <div class="mandos">
+    <button id="tocar" class="principal">Reproducir</button>
+    <button id="inicio">Al inicio</button>
+    <output id="reloj"></output>
+    <input id="barra" type="range" min="0" step="0.01" value="0" aria-label="Posición en el tiempo">
+    <label class="casilla"><input id="repetir" type="checkbox"> Repetir</label>
+    <label class="casilla">Volumen <input id="volumen" type="range" min="0" max="1" step="0.01" value="0.9"></label>
+  </div>
+  <div class="pistas">
+    <div id="nombres" role="group" aria-label="Audios que suenan"></div>
+    <div id="marcoOndas"><canvas id="ondas"></canvas><div id="cabezalOndas" class="cabezal"></div></div>
+  </div>
+  <div class="zoom" id="zoomOndas" title="Rueda: acercar. Ctrl + rueda: agrandar la onda. Shift + rueda: mover. Doble clic: ver todo.">
+    <span>Marca los audios que quieres oír. Haz clic en las ondas para elegir el momento.</span>
+    <span>Horizontal</span><button data-z="h-" aria-label="Alejar el tiempo">−</button><button data-z="h+" aria-label="Acercar el tiempo">+</button>
+    <span>Vertical</span><button data-z="v-" aria-label="Achicar la onda">−</button><button data-z="v+" aria-label="Agrandar la onda">+</button>
+    <button data-z="todo">Ver todo</button>
+  </div>
+</section>
+
+<section id="lista" hidden>
+  <table>
+    <thead><tr><th>Audio</th><th class="n">Duración</th><th class="n">Muestreo</th><th>Canales</th>
+      <th class="n">Pico</th><th class="n">RMS</th><th class="n">Sonoridad</th><th><span class="oculto">Quitar</span></th></tr></thead>
+    <tbody id="filas"></tbody>
+  </table>
+  <details id="detalle"><summary>Valores por tercio de octava</summary><div id="tercios"></div></details>
+</section>
+<script src="analisis.js"></script>
+<script src="bode.js"></script>
+<script src="comparar.js"></script>
+<script src="comun.js"></script>
+<script src="grafico.js"></script>
+<script src="vistabode.js"></script>
+<script src="reproductor.js"></script>
+<script src="vistacomparar.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
